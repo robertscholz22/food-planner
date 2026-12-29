@@ -1,0 +1,17 @@
+.gradle/
+build/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+*.apk
+*.aab
+.idea/
+*.iml
+.DS_Store
+*.log
+# Public repository: never commit connection codes, Firebase ids or phone screenshots.
+docs/private/
+# Generated from iosApp/project.yml
+iosApp/*.xcodeproj/
+iosApp/build/
+iosApp/FoodPlanner/Info.plist

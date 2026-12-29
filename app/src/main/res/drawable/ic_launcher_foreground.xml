@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork, plate and knife. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M54,38a16,16 0,1 0,0 32a16,16 0,1 0,0 -32zM54,43a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M26,34h2v11h1.5v-11h2v11h1.5v-11h2v14c0,2 -1,3.4 -2.6,4v22h-3.8v-22c-1.6,-0.6 -2.6,-2 -2.6,-4z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M75,34c4.5,2 6.5,9 6.5,18h-2.7v22h-3.8z" />
+</vector>
