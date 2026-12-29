@@ -142,7 +142,8 @@ private fun ItemRow(item: ShopItem, store: Store, onStock: () -> Unit) = Row(
             when {
                 stocked && item.needed < EPS -> "no longer needed"
                 stocked -> "needs ${amountText(item.needed, item.unit)}, all in stock"
-                item.bought > EPS && !item.ticked -> "buy ${amountText(item.remaining, item.unit)} more"
+                item.ticked -> "bought ${amountText(item.bought, item.unit)}"
+                item.bought > EPS -> "buy ${amountText(item.remaining, item.unit)} more"
                 item.have > EPS -> "buy ${amountText(item.toBuy, item.unit)} of ${amountText(item.needed, item.unit)}"
                 else -> "buy ${amountText(item.toBuy, item.unit)}"
             },

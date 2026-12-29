@@ -35,6 +35,9 @@ def typ(s): adb("shell", "input", "text", "'" + s.replace(" ", "%s") + "'"); tim
 for step in args:
     op, _, v = step.partition(":")
     if op == "tap": tap(find(v))
+    elif op == "all":  # every match, bottom up, so that a shrinking list does not move the next one
+        find(v)
+        for n in reversed([n for n in nodes() if v in (n.get("text"), n.get("content-desc"))]): tap(n)
     elif op == "taps":  # several things on the same screen, from one look at it
         labels = v.split("|"); find(labels[0]); ns = nodes()
         for l in labels:
@@ -52,7 +55,7 @@ for step in args:
         else: raise SystemExit("STILL THERE: " + v)
     elif op == "texts": print(" | ".join(texts()))
     elif op == "back": adb("shell", "input", "keyevent", "4"); time.sleep(0.5)
-    elif op == "clear": adb("shell", "input", "keyevent", "KEYCODE_MOVE_END"); adb("shell", "input", "keyevent", *["67"]*30)
+    elif op == "clear": adb("shell", "input", "keyevent", "KEYCODE_MOVE_END"); adb("shell", "input", "keyevent", *["67"]*60)
     elif op == "swipe": adb("shell", "input", "swipe", "540", "1700", "540", "700", "250"); time.sleep(0.6)
     elif op == "swipedown": adb("shell", "input", "swipe", "540", "700", "540", "1700", "250"); time.sleep(0.6)
     elif op == "launch": adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity"); find("Next shopping", 12); time.sleep(1)
