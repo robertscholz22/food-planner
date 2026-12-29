@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -65,7 +66,7 @@ fun FoodPlannerRoot(graph: AppGraph) = CompositionLocalProvider(LocalGraph provi
                         selected = route == target,
                         onClick = { nav.tab(target) },
                         icon = { Icon(icon, null) },
-                        label = { Text(label, maxLines = 1) },
+                        label = { Text(label, textAlign = TextAlign.Center) },
                     )
                 }
             }
