@@ -1,0 +1,131 @@
+# iOS build and simulator UI tests on GitHub's macOS runners (there is no Mac here). tools/ios.sh
+# starts a run and downloads its screenshots and logs (artifact ios-results).
+name: iOS
+
+on:
+  push:
+    branches: [main, "ios/**"]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release build; uploaded to TestFlight when the App Store Connect secrets are set
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ inputs.release }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    # Compose Multiplatform 1.11 links against the iOS 26 SDK: Xcode 26.
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Tools and Xcode project
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          echo "VERSION_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
+          (cd iosApp && xcodegen generate)
+      - name: Simulator and Firebase emulator
+        run: |
+          mkdir -p "$RUNNER_TEMP/results/screenshots"
+          nohup tools/firebase.sh serve > "$RUNNER_TEMP/results/firebase.log" 2>&1 &
+          SIM=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print([d for r, ds in sorted(devices.items()) if "iOS" in r for d in ds if d["name"].startswith("iPhone")][-1]["udid"])')
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM" || true
+          for _ in $(seq 1 90); do grep -q "All emulators ready" "$RUNNER_TEMP/results/firebase.log" && break; sleep 2; done
+          echo "SHARE_CODE=$(python3 tools/family-code.py)" >> "$GITHUB_ENV"
+      - name: Build and run the UI tests
+        run: |
+          set -o pipefail
+          TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/results/screenshots" TEST_RUNNER_SHARE_CODE="$SHARE_CODE" \
+          xcodebuild test -project iosApp/FoodPlanner.xcodeproj -scheme FoodPlanner -destination "id=$SIM" \
+            -resultBundlePath "$RUNNER_TEMP/results/FoodPlanner.xcresult" \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$VERSION_CODE" \
+            2>&1 | tee "$RUNNER_TEMP/results/xcodebuild.log" | grep -E "error:|^e: |Test Case|\*\* |Executed"
+      - name: Collect logs
+        if: always()
+        run: |
+          xcrun simctl spawn "$SIM" log show --last 30m --style compact --predicate 'process == "FoodPlanner"' > "$RUNNER_TEMP/results/app.log" 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/FoodPlanner* "$RUNNER_TEMP/results/" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-results, path: "${{ runner.temp }}/results", retention-days: 14 }
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Tools and Xcode project
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          echo "VERSION_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
+          (cd iosApp && xcodegen generate)
+      - name: Build, sign and upload
+        working-directory: iosApp
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # The Kotlin/Native release compiler runs in its own process; the runner has little memory.
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            echo "org.gradle.workers.max=1"
+            echo "kotlin.native.disableCompilerDaemon=true"
+            echo "kotlin.native.jvmArgs=-Xmx6g -XX:+UseParallelGC"
+          } >> ~/.gradle/gradle.properties
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::warning::App Store Connect secrets missing: unsigned device build, nothing uploaded."
+            set -o pipefail
+            xcodebuild build -project FoodPlanner.xcodeproj -scheme FoodPlanner -configuration Release \
+              -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO \
+              MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$VERSION_CODE" \
+              2>&1 | tee build-release.log | grep -E "error:|^e: |\*\* "
+            exit 0
+          fi
+          command -v fastlane || brew install fastlane
+          fastlane beta
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-logs
+          path: |
+            ~/Library/Logs/gym
+            iosApp/build-release.log
+          retention-days: 14

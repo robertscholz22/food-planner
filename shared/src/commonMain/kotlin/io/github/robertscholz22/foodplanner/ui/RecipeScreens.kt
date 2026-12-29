@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import io.github.robertscholz22.foodplanner.data.Outcome
@@ -147,19 +149,19 @@ fun ShareSwitch(doc: Doc, published: Published?, onError: (String) -> Unit) {
     val family = LocalGraph.current.family
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    fun toggle(on: Boolean) {
+        busy = true
+        scope.launch {
+            val result = if (on) family.publish(doc) else family.unpublish(doc)
+            busy = false
+            if (result is Outcome.Err) onError(result.error.text())
+        }
+    }
     ListItem(
         headlineContent = { Text("Share with MyHealth") },
         supportingContent = { Text(if (published != null) "In the family library. Changes are published automatically." else "Puts it into the family library") },
-        trailingContent = {
-            if (busy) CircularProgressIndicator(Modifier.size(24.dp)) else Switch(published != null, { on ->
-                busy = true
-                scope.launch {
-                    val result = if (on) family.publish(doc) else family.unpublish(doc)
-                    busy = false
-                    if (result is Outcome.Err) onError(result.error.text())
-                }
-            })
-        },
+        trailingContent = { if (busy) CircularProgressIndicator(Modifier.size(24.dp)) else Switch(published != null, onCheckedChange = null) },
+        modifier = Modifier.toggleable(published != null, enabled = !busy, role = Role.Switch, onValueChange = ::toggle),
     )
 }
 

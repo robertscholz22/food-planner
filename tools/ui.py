@@ -8,7 +8,7 @@ args = sys.argv[1:]
 serial = "emulator-5554"
 if args[:1] == ["-s"]: serial, args = args[1], args[2:]
 assert serial.startswith("emulator-"), "emulators only"
-PKG = "io.github.robertscholz22.foodplanner"
+PKG = os.environ.get("PKG", "io.github.robertscholz22.foodplanner")
 SHOTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "shots")
 
 def adb(*a, **k): return subprocess.run([ADB, "-s", serial, *a], capture_output=True, **k).stdout
@@ -47,6 +47,7 @@ for step in args:
     elif op == "field":
         k, _, val = v.partition("="); tap(find(k)); adb("shell", "input", "keyevent", "KEYCODE_MOVE_END"); typ(val)
     elif op == "type": typ(v)
+    elif op == "at": x, y = v.split(","); adb("shell", "input", "tap", x, y); time.sleep(0.6)
     elif op == "wait": find(v, 12)
     elif op == "gone":
         for _ in range(8):
