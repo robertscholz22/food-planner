@@ -54,7 +54,10 @@ jobs:
           echo "SIM=$SIM" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIM" || true
           for _ in $(seq 1 90); do grep -q "All emulators ready" "$RUNNER_TEMP/results/firebase.log" && break; sleep 2; done
-          echo "SHARE_CODE=$(python3 tools/family-code.py)" >> "$GITHUB_ENV"
+          # The first request can time out on a busy runner; without a code the sync test would be skipped.
+          for _ in 1 2 3 4; do CODE=$(python3 tools/family-code.py) && break; sleep 5; done
+          test -n "$CODE"
+          echo "SHARE_CODE=$CODE" >> "$GITHUB_ENV"
       - name: Build and run the UI tests
         run: |
           set -o pipefail

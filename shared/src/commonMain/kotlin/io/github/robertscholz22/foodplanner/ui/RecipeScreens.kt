@@ -79,7 +79,7 @@ fun RecipesScreen(state: PlannerState, nav: NavHostController) {
                     supportingContent = {
                         Text(
                             listOfNotNull(
-                                amountText(recipe.servings, QuantityUnit.SERVING), "${recipe.items.size} ingredients",
+                                amountText(recipe.servings, QuantityUnit.SERVING), if (recipe.items.size == 1) "1 ingredient" else "${recipe.items.size} ingredients",
                                 recipe.origin?.let { "from ${it.authorName}" }, "shared".takeIf { recipe.published != null },
                             ).joinToString(" · "),
                         )
