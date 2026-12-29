@@ -15,8 +15,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.floor
 
@@ -24,7 +26,7 @@ import kotlin.math.floor
 private data class OffResponse(val status: Int = 0, val code: String? = null, val product: OffProductDto? = null)
 
 @Serializable
-private data class OffSearchResponse(val products: List<OffProductDto> = emptyList())
+private data class OffSearchResponse(val hits: List<OffProductDto> = emptyList())
 
 @Serializable
 private data class OffProductDto(
@@ -32,7 +34,8 @@ private data class OffProductDto(
     @SerialName("product_name") val name: String? = null,
     @SerialName("product_name_de") val nameDe: String? = null,
     @SerialName("product_name_en") val nameEn: String? = null,
-    val brands: String? = null,
+    /** "Kölln,Other" from the product service, ["xx:kolln"] from the search service. */
+    val brands: JsonElement? = null,
     val quantity: String? = null,
     @SerialName("serving_size") val servingSize: String? = null,
     /** Numbers arrive as JSON numbers or as strings. */
@@ -40,30 +43,37 @@ private data class OffProductDto(
 )
 
 /** Open Food Facts lookup by barcode or name; adapted from MyHealth's client and mapper. */
-class OffClient(private val http: HttpClient, private val baseUrl: String = "https://world.openfoodfacts.org") {
+class OffClient(private val http: HttpClient) {
 
     /** An unsaved [Ingredient] with an empty id. */
     suspend fun byBarcode(barcode: String): Outcome<Ingredient> {
         val code = barcode.trim()
         if (code.length !in 6..14 || !code.all { it.isDigit() }) return Outcome.Err(AppError.Validation("That is not a barcode number."))
-        return when (val r = get("$baseUrl/api/v2/product/$code.json?fields=code,$FIELDS")) {
+        return when (val r = get("https://world.openfoodfacts.org/api/v2/product/$code.json?fields=code,$FIELDS")) {
             is Outcome.Err -> r
-            is Outcome.Ok -> parse {
-                val response = JSON.decodeFromString(OffResponse.serializer(), r.value)
-                response.product?.takeIf { response.status == 1 }?.toIngredient(code)
-            }
+            is Outcome.Ok -> parseProduct(r.value, code)
         }
     }
 
+    /** The old search page of the main site needs an account since 2026; this is their public search service. */
     suspend fun search(query: String): Outcome<List<Ingredient>> {
-        val url = "$baseUrl/cgi/search.pl?search_terms=${query.trim().encodeURLParameter()}&search_simple=1&action=process" +
-            "&json=1&page_size=20&fields=code,$FIELDS"
-        return when (val r = get(url)) {
+        // Characters its query language gives a meaning to; "3,5%", "m&m's" and "coca-cola" stay as they are.
+        val words = query.map { if (it in ":()[]{}\"^~*?\\/+!|<>=") ' ' else it }.joinToString("").split(' ')
+            .map { it.trimStart('-') }.filter { it.isNotEmpty() }.joinToString(" ")
+        if (words.isEmpty()) return Outcome.Ok(emptyList())
+        return when (val r = get("https://search.openfoodfacts.org/search?q=${words.encodeURLParameter()}&page_size=20&fields=code,$FIELDS")) {
             is Outcome.Err -> r
-            is Outcome.Ok -> parse {
-                JSON.decodeFromString(OffSearchResponse.serializer(), r.value).products.mapNotNull { it.toIngredient(it.code) }
-            }
+            is Outcome.Ok -> parseSearch(r.value)
         }
+    }
+
+    fun parseProduct(json: String, code: String): Outcome<Ingredient> = parse {
+        val response = JSON.decodeFromString(OffResponse.serializer(), json)
+        response.product?.takeIf { response.status == 1 }?.toIngredient(code)
+    }
+
+    fun parseSearch(json: String): Outcome<List<Ingredient>> = parse {
+        JSON.decodeFromString(OffSearchResponse.serializer(), json).hits.mapNotNull { it.toIngredient(it.code) }
     }
 
     private suspend fun get(url: String): Outcome<String> = try {
@@ -90,7 +100,7 @@ class OffClient(private val http: HttpClient, private val baseUrl: String = "htt
         return Ingredient(
             id = "",
             name = title,
-            brand = brands?.substringBefore(',')?.trim()?.ifBlank { null },
+            brand = brand(),
             barcode = barcode?.trim()?.ifBlank { null },
             basis = if (isLiquid) MeasureBasis.PER_100ML else MeasureBasis.PER_100G,
             servingGrams = servingSize?.let { SERVING.find(it) }?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 },
@@ -107,6 +117,12 @@ class OffClient(private val http: HttpClient, private val baseUrl: String = "htt
             source = "OFF",
         )
     }
+
+    private fun OffProductDto.brand(): String? = when (val b = brands) {
+        is JsonArray -> (b.firstOrNull() as? JsonPrimitive)?.contentOrNull?.substringAfter(':')
+        is JsonPrimitive -> b.contentOrNull?.substringBefore(',')
+        else -> null
+    }?.trim()?.ifBlank { null }
 
     private fun OffProductDto.number(key: String): Double? =
         (nutriments[key] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.content.trim().replace(',', '.').toDoubleOrNull() }?.takeIf { it >= 0 }
