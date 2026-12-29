@@ -216,7 +216,7 @@ fun ShopTimesScreen(state: PlannerState, nav: NavHostController) {
                     trailingContent = { IconButton({ store.delete(rule) }) { Icon(Icons.Filled.Delete, "Delete") } },
                 )
             }
-            item { OutlinedButton({ addWeekly = true }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Icon(Icons.Filled.Add, null); Text(" Add weekly time") } }
+            item { OutlinedButton({ addWeekly = true }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add weekly time") } }
             item { Section("Next two weeks"); Hint("Changes here only affect that one day.") }
             items(coming, key = { it.key + it.ruleId + it.onceId }) { time ->
                 val skip = time.ruleId?.let { ShopSkip(it, time.date) }
@@ -230,7 +230,7 @@ fun ShopTimesScreen(state: PlannerState, nav: NavHostController) {
                     },
                 )
             }
-            item { OutlinedButton({ addOnce = true }, Modifier.padding(16.dp)) { Icon(Icons.Filled.Add, null); Text(" Add one-off time") } }
+            item { OutlinedButton({ addOnce = true }, Modifier.padding(16.dp)) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add one-off time") } }
         }
     }
     if (addWeekly) TimeDialog("Weekly shopping", WEEKDAYS, { addWeekly = false }) { day, after, slot ->

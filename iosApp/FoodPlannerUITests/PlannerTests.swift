@@ -17,9 +17,16 @@ final class PlannerTests: XCTestCase {
         }
     }
 
-    /// Compose merges a row's texts into one label ("Curry, Makes 4 servings").
-    private func item(_ text: String, _ index: Int = 0) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", text, text + ",")).element(boundBy: index)
+    /// Compose merges a row's texts into one label ("Curry, Makes 4 servings"; "Monday, Choose day").
+    /// The exact label is preferred, then a row starting with the text, then one ending with it.
+    private func item(_ text: String) -> XCUIElement {
+        let all = app.descendants(matching: .any)
+        for format in ["label == %@", "label BEGINSWITH %@", "label ENDSWITH %@"] {
+            let argument = format.contains("==") ? text : format.contains("BEGINS") ? text + "," : ", " + text
+            let match = all.matching(NSPredicate(format: format, argument)).firstMatch
+            if match.exists { return match }
+        }
+        return all.matching(NSPredicate(format: "label == %@", text)).firstMatch
     }
 
     private func see(_ text: String, _ shot: String, timeout: TimeInterval = 20) {
@@ -28,18 +35,20 @@ final class PlannerTests: XCTestCase {
         XCTAssertTrue(found, "\(shot): \(text) did not appear")
     }
 
-    private func tap(_ text: String, _ index: Int = 0) {
-        let element = item(text, index)
-        if !element.waitForExistence(timeout: 20) { capture("missing"); XCTFail("\(text) did not appear") }
+    private func tap(_ text: String) {
+        for _ in 0..<20 where !item(text).exists { usleep(500_000) }
+        let element = item(text)
+        if !element.exists { capture("missing"); XCTFail("\(text) did not appear") }
         element.tap()
         usleep(500_000)
     }
 
     private func type(_ label: String, _ text: String) {
-        let field = app.textViews.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
-        let other = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
-        let target = field.waitForExistence(timeout: 10) ? field : other
-        if !target.exists { capture("missing"); XCTFail("field \(label) did not appear") }
+        let fits = NSPredicate(format: "label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@ OR value BEGINSWITH %@", label, label, label)
+        let target = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue]))
+            .matching(fits).firstMatch
+        if !target.waitForExistence(timeout: 10) { capture("missing"); XCTFail("field \(label) did not appear") }
         target.tap()
         app.typeText(text)
     }

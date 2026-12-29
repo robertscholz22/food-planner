@@ -209,7 +209,7 @@ fun RecipeEditScreen(nav: NavHostController) {
                 }
             }
             item {
-                OutlinedButton({ nav.navigate("pick") }, Modifier.padding(16.dp)) { Icon(Icons.Filled.Add, null); Text(" Add ingredient") }
+                OutlinedButton({ nav.navigate("pick") }, Modifier.padding(16.dp)) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add ingredient") }
                 OutlinedTextField(draft.note, { draft.note = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Notes") }, minLines = 4)
             }
         }
