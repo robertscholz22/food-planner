@@ -55,6 +55,28 @@ class PlanningTest {
         assertEquals(setOf(tue.id, wed.id), state(mon.copy(discarded = 2.0), tue, wed).leftovers.problems.keys)
     }
 
+    @Test fun `two dishes in one meal are bought and leave leftovers separately`() {
+        val his = cooked(0, DINNER, curry, 4.0, 1.0).copy(dish = "a")
+        val hers = cooked(0, DINNER, soup, 2.0, 1.0).copy(dish = "b", cookId = "soup")
+        val s = state(his, hers)
+        assertEquals(listOf(his, hers), s.dishes(day(0), DINNER))
+        val window = ShopWindow(ShopTime(day(0), false, DINNER), null, listOf(day(0) to DINNER, day(1) to LUNCH))
+        assertEquals(listOf(day(1) to LUNCH), Shopping.openSlots(s, window))
+        // Curry: 400 g rice and 2 onions of 100 g; soup: 150 g onion.
+        assertEquals(mapOf("rice" to 400.0, "onion" to 350.0), Shopping.needs(s, window).associate { it.ingredientId to it.quantity })
+        assertEquals(mapOf(his.id to 3.0, hers.id to 1.0), s.leftovers.optionsFor("", mealOrder(day(1), LUNCH)).associate { it.source.id to it.available })
+    }
+
+    @Test fun `a dish beats a skip mark, and meals from version 0,1 stay`() {
+        val skip = Meal(day(0), DINNER, MealKind.SKIP)
+        val old = cooked(1, DINNER, curry, 4.0, 2.0)
+        val s = state(skip, cooked(0, DINNER, soup, 2.0, 1.0).copy(dish = "b"), old, old.copy(dish = "c", cookId = "c"), Meal(day(2), LUNCH, MealKind.SKIP))
+        assertEquals(listOf("Soup"), s.dishes(day(0), DINNER).map { it.title })
+        assertEquals("2026-12-29_DINNER", old.id)
+        assertEquals(2, s.dishes(day(1), DINNER).size)
+        assertEquals(MealKind.SKIP, s.dishes(day(2), LUNCH).single().kind)
+    }
+
     @Test fun `weekly shopping times`() {
         val times = Shopping.times(state(rules = rules), day(0), day(6))
         assertEquals(listOf("2026-12-28_before_LUNCH", "2026-12-29_after_LUNCH", "2027-01-01_after_DINNER"), times.map { it.key })

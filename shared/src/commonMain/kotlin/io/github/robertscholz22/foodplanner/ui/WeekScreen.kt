@@ -56,7 +56,9 @@ fun WeekScreen(state: PlannerState, nav: NavHostController) {
                     )
                     for (slot in MealSlot.entries) {
                         shops.filter { it.date == date && it.slot == slot && !it.after }.forEach { ShopMarker(it, nav) }
-                        MealRow(state, date, slot) { nav.navigate("meal/${Meal.idOf(date, slot)}") }
+                        state.dishes(date, slot).ifEmpty { listOf(null) }.forEachIndexed { i, dish ->
+                            MealRow(state, if (i == 0) slot.label else "", dish) { nav.navigate("meal/${Meal.idOf(date, slot)}") }
+                        }
                         shops.filter { it.date == date && it.slot == slot && it.after }.forEach { ShopMarker(it, nav) }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -76,11 +78,10 @@ private fun ShopMarker(shop: ShopTime, nav: NavHostController) = Row(
 }
 
 @Composable
-private fun MealRow(state: PlannerState, date: LocalDate, slot: MealSlot, onClick: () -> Unit) {
-    val meal = state.meals[Meal.idOf(date, slot)]
+private fun MealRow(state: PlannerState, label: String, meal: Meal?, onClick: () -> Unit) {
     val problem = meal?.let { state.leftovers.problems[it.id] }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(slot.label, Modifier.width(84.dp * LocalDensity.current.fontScale), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, Modifier.width(84.dp * LocalDensity.current.fontScale), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(
                 mealTitle(state, meal), maxLines = 1, overflow = TextOverflow.Ellipsis,

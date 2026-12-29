@@ -40,7 +40,7 @@ class StoreTest {
         val docs = listOf(
             Ingredient("i", "Milch", basis = MeasureBasis.PER_100ML, kcal = 64.0, published = Published("s", "u", 2, 7)),
             Recipe("r", "R", items = listOf(RecipeItem("i", 1.5, QuantityUnit.ML)), origin = Origin("s", "Anna", 3)),
-            Meal(d, MealSlot.LUNCH, MealKind.RECIPE, "R", "r", "c", 4.0, 2.0), ShopRule("w", 5, true, MealSlot.DINNER),
+            Meal(d, MealSlot.LUNCH, MealKind.RECIPE, "R", "r", "c", 4.0, 2.0, dish = "d"), ShopRule("w", 5, true, MealSlot.DINNER),
             ShopSkip("w", d), ShopOnce("o", d, false, MealSlot.LUNCH), Trip("t", true), ListItem("t", "i", "Milch", QuantityUnit.ML, 500.0, 100.0), Extra("e", "Soap"),
         )
         for (doc in docs) assertEquals(doc, DocCodec.decode(DocCodec.put(doc).let { DocRow(it.key, it.json!!, 1) }))

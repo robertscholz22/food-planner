@@ -81,8 +81,9 @@ data class Recipe(
 enum class MealKind { RECIPE, LEFTOVERS, SKIP }
 
 /**
- * What is planned for one slot. The id is the slot itself, so both phones editing the same meal
- * change the same document. A slot without a document is still open.
+ * One dish of a meal, or the mark that a meal is skipped. A slot can hold several dishes (each of us
+ * eating something else); each has its own [dish] id, so dishes added on two phones never overwrite
+ * each other. Skip marks and meals from version 0.1 have none. A slot without a document is still open.
  */
 @Serializable
 data class Meal(
@@ -98,11 +99,13 @@ data class Meal(
     val eat: Double = 0.0,
     /** RECIPE: leftover servings thrown away. */
     val discarded: Double = 0.0,
+    val dish: String = "",
 ) : Doc {
-    override val id: String get() = idOf(date, slot)
+    override val id: String get() = if (dish.isEmpty()) idOf(date, slot) else "${idOf(date, slot)}_$dish"
     val order: Int get() = mealOrder(date, slot)
 
     companion object {
+        /** The slot's id, also the id of its skip mark. */
         fun idOf(date: LocalDate, slot: MealSlot): String = "${date}_${slot.name}"
     }
 }

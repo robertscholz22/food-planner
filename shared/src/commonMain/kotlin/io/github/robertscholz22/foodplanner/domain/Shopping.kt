@@ -42,11 +42,11 @@ object Shopping {
 
     /** Slots of [window] with nothing decided yet; the list can be compiled once there are none. */
     fun openSlots(state: PlannerState, window: ShopWindow): List<Pair<LocalDate, MealSlot>> =
-        window.slots.filter { (d, s) -> Meal.idOf(d, s) !in state.meals }
+        window.slots.filter { (d, s) -> state.dishes(d, s).isEmpty() }
 
     /** Ingredient totals of everything cooked in [window]. Leftovers and skipped meals add nothing. */
     fun needs(state: PlannerState, window: ShopWindow): List<Need> {
-        val raw = window.slots.mapNotNull { (d, s) -> state.meals[Meal.idOf(d, s)] }
+        val raw = window.slots.flatMap { (d, s) -> state.dishes(d, s) }
             .filter { it.kind == MealKind.RECIPE }
             .flatMap { meal ->
                 val recipe = state.recipes[meal.recipeId] ?: return@flatMap emptyList()

@@ -2,7 +2,7 @@
 
 A week planner for meals and the shopping that goes with them, for two phones (Android and iOS).
 
-- **Week:** breakfast, lunch and dinner for every day: a recipe, leftovers, or eating out.
+- **Week:** breakfast, lunch and dinner for every day: one or more dishes (each of you can eat something else), leftovers, or eating out.
 - **Leftovers:** cook 4, eat 2, and the other 2 are offered for later meals.
 - **Shopping times:** for example Tuesday after lunch and Friday after dinner, with exceptions for a single week.
 - **Next shopping:** once every meal until the following shopping is settled, one tap makes the list. Enter what is in stock, tick off what is bought, add extras.

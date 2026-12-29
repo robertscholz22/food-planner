@@ -4,7 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import io.github.robertscholz22.foodplanner.data.DocCodec
 import io.github.robertscholz22.foodplanner.data.Store
 import io.github.robertscholz22.foodplanner.domain.*
 import kotlinx.datetime.LocalDate
@@ -19,39 +22,75 @@ import kotlinx.datetime.LocalDate
 /** Servings eaten unless the household says otherwise: the two of us. */
 private const val HOUSEHOLD = 2.0
 
+/** What the recipe list is open for: a further dish, or another dish in place of the one with this id. */
+private const val ADD = "add"
+
 /** Choices are saved as they are made. */
 @Composable
 fun MealScreen(state: PlannerState, nav: NavHostController, date: LocalDate, slot: MealSlot) {
     val store = LocalGraph.current.store
     val today = rememberToday()
-    val id = Meal.idOf(date, slot)
-    val meal = state.meals[id]
+    val planned = state.dishes(date, slot)
+    val dishes = planned.filter { it.kind != MealKind.SKIP }
+    val skipped = dishes.isEmpty() && planned.isNotEmpty()
     var query by rememberSaveable { mutableStateOf("") }
-    val options = state.leftovers.optionsFor(id, mealOrder(date, slot))
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    val replaced = dishes.firstOrNull { it.id == choosing }
+    val open = dishes.isEmpty() || choosing == ADD || replaced != null
+    val options = state.leftovers.optionsFor(replaced?.id.orEmpty(), mealOrder(date, slot))
     val recipes = state.recipes.values.filter { !it.archived && it.name.contains(query.trim(), ignoreCase = true) }
         .sortedWith(compareBy({ it.defaultSlot != slot.name }, { it.name.lowercase() }))
+    // Whoever has no dish yet; a further dish is for one of us.
+    val eaters = replaced?.eat ?: (HOUSEHOLD - dishes.sumOf { it.eat }).coerceAtLeast(1.0)
+
+    // The recipe list opens below the dishes, possibly off screen.
+    val list = rememberLazyListState()
+    LaunchedEffect(choosing) { if (choosing != null && dishes.isNotEmpty()) list.animateScrollToItem(planned.size) }
+
+    fun choose(dish: Meal) {
+        val gone = state.meals.values.filter { it.date == date && it.slot == slot && (it.kind == MealKind.SKIP || it.id == replaced?.id) }
+        store.change(gone.map(DocCodec::delete) + DocCodec.put(dish))
+        choosing = null
+        query = ""
+    }
 
     Page("${slot.label}, ${date.label(today)}", onBack = { nav.back() }, actions = {
-        if (meal != null) TextButton({ nav.back() }) { Text("Done") }
+        if (planned.isNotEmpty()) TextButton({ nav.back() }) { Text("Done") }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (meal != null) item(key = "current") { Current(state, meal, store, nav) }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(planned, key = { "dish-" + it.id }) { dish -> Current(state, dish, store, nav) { choosing = dish.id } }
+            if (!open) {
+                item(key = "add") {
+                    OutlinedButton({ choosing = ADD }, Modifier.padding(horizontal = 16.dp)) {
+                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add another dish")
+                    }
+                }
+                return@LazyColumn
+            }
+            if (dishes.isNotEmpty()) item(key = "choosing") {
+                Banner(if (replaced != null) "Choose what replaces ${mealTitle(state, replaced)}." else "Choose another dish for this meal.", warning = false) {
+                    TextButton({ choosing = null }) { Text("Cancel") }
+                }
+            }
 
-            if (options.isNotEmpty() && meal?.kind != MealKind.LEFTOVERS) {
+            if (options.isNotEmpty()) {
                 item { Section("Leftovers") }
                 items(options, key = { "left-" + it.source.id }) { option ->
                     ListItem(
                         headlineContent = { Text(mealTitle(state, option.source)) },
                         supportingContent = { Text("${option.available.pretty()} left over · cooked ${option.source.date.label(today)}") },
                         modifier = Modifier.clickable {
-                            store.save(
-                                Meal(date, slot, MealKind.LEFTOVERS, mealTitle(state, option.source), cookId = option.source.cookId, eat = minOf(HOUSEHOLD, option.available)),
+                            choose(
+                                Meal(
+                                    date, slot, MealKind.LEFTOVERS, mealTitle(state, option.source), cookId = option.source.cookId,
+                                    eat = minOf(eaters, option.available), dish = Store.newId(),
+                                ),
                             )
                         },
                     )
                 }
             }
-            if (meal?.kind != MealKind.SKIP) item {
+            if (dishes.isEmpty() && !skipped) item {
                 Section("Not at home")
                 ListItem(
                     headlineContent = { Text("Eating out / skip") },
@@ -60,7 +99,7 @@ fun MealScreen(state: PlannerState, nav: NavHostController, date: LocalDate, slo
                 )
             }
             item {
-                Section(if (meal == null) "Recipes" else "Change to another recipe")
+                Section("Recipes")
                 if (state.recipes.values.any { !it.archived }) OutlinedTextField(
                     query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     placeholder = { Text("Search recipes") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true,
@@ -72,10 +111,10 @@ fun MealScreen(state: PlannerState, nav: NavHostController, date: LocalDate, slo
                     headlineContent = { Text(recipe.name) },
                     supportingContent = { Text("Makes ${amountText(recipe.servings, QuantityUnit.SERVING)}") },
                     modifier = Modifier.clickable {
-                        store.save(
+                        choose(
                             Meal(
                                 date, slot, MealKind.RECIPE, recipe.name, recipe.id, cookId = Store.newId(),
-                                cook = recipe.servings, eat = minOf(HOUSEHOLD, recipe.servings),
+                                cook = recipe.servings, eat = minOf(eaters, recipe.servings), dish = Store.newId(),
                             ),
                         )
                     },
@@ -86,7 +125,8 @@ fun MealScreen(state: PlannerState, nav: NavHostController, date: LocalDate, slo
 }
 
 @Composable
-private fun Current(state: PlannerState, meal: Meal, store: Store, nav: NavHostController) = Card(Modifier.fillMaxWidth().padding(16.dp)) {
+private fun Current(state: PlannerState, meal: Meal, store: Store, nav: NavHostController, onChange: () -> Unit) =
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(mealTitle(state, meal), style = MaterialTheme.typography.titleLarge)
         state.leftovers.problems[meal.id]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -116,6 +156,9 @@ private fun Current(state: PlannerState, meal: Meal, store: Store, nav: NavHostC
             }
             MealKind.SKIP -> Text("Nothing to cook or buy.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        OutlinedButton({ store.delete(meal) }) { Text("Clear this meal") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (meal.kind != MealKind.SKIP) OutlinedButton(onChange) { Text("Change") }
+            OutlinedButton({ store.delete(meal) }) { Text(if (meal.kind == MealKind.SKIP) "Clear" else "Remove") }
+        }
     }
 }
