@@ -11,18 +11,18 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 /** Google's own scanner screen; the app needs no camera permission for it. */
 @Composable
-actual fun rememberBarcodeScanner(onResult: (String?) -> Unit): (() -> Unit)? {
+actual fun rememberBarcodeScanner(onError: (String) -> Unit, onResult: (String) -> Unit): (() -> Unit)? {
     val context = LocalContext.current
     val result by rememberUpdatedState(onResult)
+    val error by rememberUpdatedState(onError)
     return remember(context) {
         {
             val options = GmsBarcodeScannerOptions.Builder()
                 .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
                 .build()
             GmsBarcodeScanning.getClient(context, options).startScan()
-                .addOnSuccessListener { result(it.rawValue) }
-                .addOnCanceledListener { result(null) }
-                .addOnFailureListener { result(null) }
+                .addOnSuccessListener { code -> code.rawValue?.let { result(it) } }
+                .addOnFailureListener { error("The scanner is not ready. Google Play services may still be downloading it; type the number instead.") }
         }
     }
 }

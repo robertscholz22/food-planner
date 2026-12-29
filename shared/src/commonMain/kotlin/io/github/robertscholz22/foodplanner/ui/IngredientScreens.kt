@@ -80,7 +80,7 @@ private fun IngredientSearch(state: PlannerState, nav: NavHostController, title:
         }
     }
 
-    val scan = rememberBarcodeScanner { code -> if (code != null) lookUp(code) }
+    val scan = rememberBarcodeScanner(onError = { scope.launch { snackbar.showSnackbar(it) } }) { lookUp(it) }
     val isBarcode = query.trim().let { it.length in 8..14 && it.all(Char::isDigit) }
 
     Page(title, onBack = { nav.back() }, snackbar = snackbar, actions = {

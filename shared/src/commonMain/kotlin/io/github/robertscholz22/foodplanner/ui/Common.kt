@@ -27,9 +27,9 @@ import kotlin.time.Clock
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("no graph") }
 
-/** Null when this phone cannot scan. The callback gets null when scanning was cancelled or failed. */
+/** Null when this phone cannot scan. Cancelling calls neither callback. */
 @Composable
-expect fun rememberBarcodeScanner(onResult: (String?) -> Unit): (() -> Unit)?
+expect fun rememberBarcodeScanner(onError: (String) -> Unit, onResult: (String) -> Unit): (() -> Unit)?
 
 private val Light = lightColorScheme(
     primary = Color(0xFF0B6E4F), onPrimary = Color.White, primaryContainer = Color(0xFFB8F0D6), onPrimaryContainer = Color(0xFF002115),

@@ -16,11 +16,11 @@ import io.github.robertscholz22.foodplanner.platform.IosScanner
 
 /** A full-screen camera view; not offered where there is no camera (the simulator). */
 @Composable
-actual fun rememberBarcodeScanner(onResult: (String?) -> Unit): (() -> Unit)? {
+actual fun rememberBarcodeScanner(onError: (String) -> Unit, onResult: (String) -> Unit): (() -> Unit)? {
     if (!IosScanner.isPresent) return null
     val result by rememberUpdatedState(onResult)
     var open by remember { mutableStateOf(false) }
-    if (open) Dialog({ open = false; result(null) }, DialogProperties(usePlatformDefaultWidth = false)) {
+    if (open) Dialog({ open = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         var allowed by remember { mutableStateOf<Boolean?>(null) }
         LaunchedEffect(Unit) { allowed = IosScanner.requestAccess() }
         Surface(Modifier.fillMaxSize()) {
@@ -49,7 +49,7 @@ actual fun rememberBarcodeScanner(onResult: (String?) -> Unit): (() -> Unit)? {
                         null -> Unit
                     }
                 }
-                Button({ open = false; result(null) }, Modifier.padding(24.dp).navigationBarsPadding()) { Text("Cancel") }
+                Button({ open = false }, Modifier.padding(24.dp).navigationBarsPadding()) { Text("Cancel") }
             }
         }
     }
